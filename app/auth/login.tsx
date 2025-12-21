@@ -1,10 +1,10 @@
-import { SafeAreaViewBase, Text } from "react-native";
+import { SafeAreaView, Text } from "react-native";
 export default function Screen() {
   return (
-    <SafeAreaViewBase>
+    <SafeAreaView>
       <Text>Work in progress</Text>
       <Text>Login screen</Text>
-    </SafeAreaViewBase>
+    </SafeAreaView>
   );
 }
 

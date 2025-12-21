@@ -8,7 +8,7 @@ export default function Screen() {
       <Text>Work in progress</Text>
       <Text>Profile screen</Text>
       <TouchableOpacity onPress={() => router.push("/auth/sign-up")}>
-        <Text>Go to Sign Up</Text>
+        <Text style={{ color: "blue" }}>Go to Sign Up</Text>
       </TouchableOpacity>
     </SafeAreaView>
   );

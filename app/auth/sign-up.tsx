@@ -1,5 +1,8 @@
-import React from "react";
+import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
+import React, { useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   StyleSheet,
   Text,
@@ -7,26 +10,79 @@ import {
   TouchableOpacity,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { supabase } from "../../lib/supabase";
 
 export default function SignUpScreen() {
-  const [email, setEmail] = React.useState("");
-  const [password, setPassword] = React.useState("");
-  const [username, setUsername] = React.useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [username, setUsername] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const router = useRouter();
 
-  const handleSignUp = () => {
-    console.log("Sign up:", { username, email });
-    Alert.alert("Sign up attempt", `Creating account for ${username}`);
+  const handleSignUp = async () => {
+    // 1. Validation
+    if (password !== confirmPassword) {
+      Alert.alert("Error", "Passwords do not match");
+      return;
+    }
+    if (!email || !password || !username) {
+      Alert.alert("Error", "Please fill in all fields");
+      return;
+    }
+
+    setLoading(true);
+
+    // 2. Create User
+    const { data, error: authError } = await supabase.auth.signUp({
+      email: email,
+      password: password,
+    });
+
+    if (authError) {
+      Alert.alert("Error", authError.message);
+      setLoading(false);
+      return;
+    }
+
+    // 3. Create Profile
+    if (data && data.user) {
+      const { error: profileError } = await supabase.from("profiles").insert({
+        id: data.user.id,
+        full_name: username,
+        email: email,
+      });
+
+      setLoading(false);
+
+      if (profileError) {
+        Alert.alert(
+          "Error",
+          "Sign up succeeded but profile failed: " + profileError.message
+        );
+      } else {
+        Alert.alert("Success", "Account created! Please log in.");
+        // Optional: Navigate to login
+        router.push("/auth/login");
+      }
+    } else {
+      setLoading(false);
+    }
   };
 
   return (
     <SafeAreaView style={styles.container}>
-      <Text style={styles.header}>Sign Up Screen</Text>
+      <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+        <Ionicons name="arrow-back" size={24} color="black" />
+      </TouchableOpacity>
+
+      <Text style={styles.header}>Sign Up</Text>
 
       <Text style={styles.label}>Username</Text>
       <TextInput
         style={styles.input}
         onChangeText={setUsername}
-        placeholder="Username"
+        placeholder="Choose a username"
         value={username}
       />
 
@@ -34,21 +90,46 @@ export default function SignUpScreen() {
       <TextInput
         style={styles.input}
         onChangeText={setEmail}
-        placeholder="Email"
+        placeholder="Enter email"
         value={email}
+        autoCapitalize="none"
+        keyboardType="email-address"
       />
 
       <Text style={styles.label}>Password</Text>
       <TextInput
         style={styles.input}
         onChangeText={setPassword}
-        placeholder="Password"
+        placeholder="Enter password"
         value={password}
         secureTextEntry={true}
       />
 
-      <TouchableOpacity style={styles.buttonContainer} onPress={handleSignUp}>
-        <Text style={styles.buttonText}>Sign Up</Text>
+      <Text style={styles.label}>Confirm Password</Text>
+      <TextInput
+        style={styles.input}
+        onChangeText={setConfirmPassword}
+        placeholder="Re-enter password"
+        value={confirmPassword}
+        secureTextEntry={true}
+      />
+
+      <TouchableOpacity
+        style={styles.buttonContainer}
+        onPress={handleSignUp}
+        disabled={loading} // Prevent double clicking
+      >
+        {loading ? (
+          <ActivityIndicator color="#fff" />
+        ) : (
+          <Text style={styles.buttonText}>Sign Up</Text>
+        )}
+      </TouchableOpacity>
+
+      <TouchableOpacity onPress={() => router.push("/auth/login")}>
+        <Text style={{ color: "blue", textAlign: "center", marginTop: 10 }}>
+          Already have an account? Log in
+        </Text>
       </TouchableOpacity>
     </SafeAreaView>
   );
@@ -76,22 +157,25 @@ const styles = StyleSheet.create({
     height: 50,
     borderColor: "#ccc",
     borderWidth: 1,
-    borderRadius: 8, // Makes the corners round
+    borderRadius: 8,
     paddingLeft: 10,
     backgroundColor: "#f9f9f9",
-    marginBottom: 15,
+    marginBottom: 10,
   },
   buttonContainer: {
     borderRadius: 8,
     backgroundColor: "#088F8F",
     marginTop: 30,
-    paddingVertical: 10,
+    paddingVertical: 15,
     alignItems: "center",
   },
   buttonText: {
     color: "#fff",
     fontSize: 16,
     fontWeight: "bold",
+  },
+  backButton: {
+    marginBottom: 20,
   },
 });
 
