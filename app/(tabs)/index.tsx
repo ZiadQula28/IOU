@@ -23,7 +23,6 @@ if (
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 
-
 type Debt = {
   id: string;
   borrower_name: string;
@@ -47,7 +46,6 @@ export default function HomeScreen() {
   const [grandTotal, setGrandTotal] = useState(0);
   const [username, setUsername] = useState("User");
 
-  // 1. Load data whenever
   useFocusEffect(
     useCallback(() => {
       fetchData();
@@ -62,29 +60,22 @@ export default function HomeScreen() {
       } = await supabase.auth.getUser();
       if (!user) return;
 
-      // Get Name
       const { data: profile } = await supabase
         .from("profiles")
         .select("full_name")
         .eq("id", user.id)
         .single();
-      if (profile) {
-        setUsername(profile.full_name);
-      }
+      if (profile) setUsername(profile.full_name);
 
-      // Get Debts (Only Unpaid)
       const { data: debts, error } = await supabase
         .from("debts")
         .select("*")
         .eq("user_id", user.id)
-        .eq("is_paid", false) // Only show active debts
+        .eq("is_paid", false)
         .order("created_at", { ascending: false });
 
       if (error) throw error;
-
-      if (debts) {
-        processDebts(debts);
-      }
+      if (debts) processDebts(debts);
     } catch (error) {
       if (error instanceof Error) Alert.alert("Error", error.message);
     } finally {
@@ -92,7 +83,6 @@ export default function HomeScreen() {
     }
   }
 
-  // 2. Group the raw list by Person Name
   function processDebts(debts: Debt[]) {
     const groups: { [key: string]: GroupedDebt } = {};
     let total = 0;
@@ -111,12 +101,10 @@ export default function HomeScreen() {
       total += debt.amount;
     });
 
-    // Convert object to array
     setGroupedDebts(Object.values(groups));
     setGrandTotal(total);
   }
 
-  // 3. Handle expanding/collapsing a person's list
   const toggleExpand = (index: number) => {
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     const newDebts = [...groupedDebts];
@@ -124,19 +112,14 @@ export default function HomeScreen() {
     setGroupedDebts(newDebts);
   };
 
-  // 4. Mark a specific debt as paid
   const handleMarkPaid = async (debtId: string) => {
     try {
       const { error } = await supabase
         .from("debts")
         .update({ is_paid: true })
         .eq("id", debtId);
-
       if (error) throw error;
-
-      // Refresh list to remove the paid item
       fetchData();
-      Alert.alert("Paid!", "Debt marked as collected.");
     } catch (error) {
       Alert.alert("Error", "Could not update debt.");
     }
@@ -150,7 +133,6 @@ export default function HomeScreen() {
     index: number;
   }) => (
     <View style={styles.card}>
-      {/* Group Header (Person Name) */}
       <TouchableOpacity
         style={styles.cardHeader}
         onPress={() => toggleExpand(index)}
@@ -164,31 +146,44 @@ export default function HomeScreen() {
           </View>
           <View>
             <Text style={styles.personName}>{item.name}</Text>
-            <Text style={styles.itemCount}>
-              {item.items.length}{" "}
-              {item.items.length === 1 ? "record" : "records"}
-            </Text>
+            <Text style={styles.itemCount}>{item.items.length} records</Text>
           </View>
         </View>
 
         <View style={styles.headerRight}>
-          <Text style={styles.personTotal}>JOD{item.total.toFixed(2)}</Text>
-          <Ionicons
-            name={item.isExpanded ? "chevron-up" : "chevron-down"}
-            size={20}
-            color="#999"
-          />
+          <Text style={styles.personTotal}>${item.total.toFixed(2)}</Text>
+
+          {/* --- NEW: PAY BUTTON --- */}
+          {item.isExpanded ? (
+            <TouchableOpacity
+              style={styles.payButton}
+              onPress={() =>
+                router.push({
+                  pathname: "/pay-debt",
+                  params: { name: item.name },
+                })
+              }
+            >
+              <Text style={styles.payButtonText}>PAY</Text>
+            </TouchableOpacity>
+          ) : (
+            <Ionicons name="chevron-down" size={20} color="#999" />
+          )}
         </View>
       </TouchableOpacity>
 
-      {/* Expanded List of Debts */}
       {item.isExpanded && (
         <View style={styles.itemsList}>
           {item.items.map((debt) => (
             <View key={debt.id} style={styles.debtItem}>
-              <TouchableOpacity onPress={() => handleMarkPaid(debt.id)}>
-                <Ionicons name="ellipse-outline" size={24} color="#ccc" />
-              </TouchableOpacity>
+              {/* Only show checkmark for positive debts */}
+              {debt.amount > 0 ? (
+                <TouchableOpacity onPress={() => handleMarkPaid(debt.id)}>
+                  <Ionicons name="ellipse-outline" size={24} color="#ccc" />
+                </TouchableOpacity>
+              ) : (
+                <Ionicons name="checkmark-circle" size={24} color="#16a34a" />
+              )}
 
               <View style={styles.debtDetails}>
                 <Text style={styles.debtReason}>
@@ -199,7 +194,15 @@ export default function HomeScreen() {
                 </Text>
               </View>
 
-              <Text style={styles.debtAmount}>JOD{debt.amount.toFixed(2)}</Text>
+              {/* Green text if negative (Payment) */}
+              <Text
+                style={[
+                  styles.debtAmount,
+                  debt.amount < 0 && { color: "#16a34a" },
+                ]}
+              >
+                {debt.amount < 0 ? "" : ""}${Math.abs(debt.amount).toFixed(2)}
+              </Text>
             </View>
           ))}
         </View>
@@ -209,20 +212,17 @@ export default function HomeScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* Header */}
       <View style={styles.topBar}>
         <View>
           <Text style={styles.greeting}>Welcome back,</Text>
           <Text style={styles.username}>{username}</Text>
         </View>
-        {/* Total Badge */}
         <View style={styles.totalBadge}>
           <Text style={styles.totalLabel}>TOTAL OWED</Text>
-          <Text style={styles.totalValue}>JOD{grandTotal.toFixed(2)}</Text>
+          <Text style={styles.totalValue}>${grandTotal.toFixed(2)}</Text>
         </View>
       </View>
 
-      {/* Main List */}
       {loading ? (
         <ActivityIndicator
           size="large"
@@ -245,7 +245,6 @@ export default function HomeScreen() {
         />
       )}
 
-      {/* FAB */}
       <TouchableOpacity
         style={styles.fab}
         onPress={() => router.push("/add-debt")}
@@ -259,7 +258,7 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#f5f7fa", // Slightly grey background for contrast
+    backgroundColor: "#f5f7fa",
     padding: 20,
     paddingBottom: 0,
   },
@@ -269,26 +268,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 20,
   },
-  greeting: {
-    fontSize: 14,
-    color: "#666",
-  },
-  username: {
-    fontSize: 22,
-    fontWeight: "bold",
-    color: "#333",
-  },
+  greeting: { fontSize: 14, color: "#666" },
+  username: { fontSize: 22, fontWeight: "bold", color: "#333" },
   totalBadge: {
     backgroundColor: "#088F8F",
     paddingVertical: 10,
     paddingHorizontal: 15,
     borderRadius: 12,
     alignItems: "flex-end",
+    elevation: 5,
     shadowColor: "#088F8F",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 5,
-    elevation: 5,
   },
   totalLabel: {
     color: "rgba(255,255,255,0.8)",
@@ -296,23 +288,17 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     letterSpacing: 1,
   },
-  totalValue: {
-    color: "#fff",
-    fontSize: 18,
-    fontWeight: "bold",
-  },
-
-  // Card Styles
+  totalValue: { color: "#fff", fontSize: 18, fontWeight: "bold" },
   card: {
     backgroundColor: "#fff",
     borderRadius: 16,
     marginBottom: 15,
     overflow: "hidden",
+    elevation: 2,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
     shadowRadius: 5,
-    elevation: 2,
   },
   cardHeader: {
     flexDirection: "row",
@@ -320,10 +306,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 15,
   },
-  headerLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
+  headerLeft: { flexDirection: "row", alignItems: "center" },
   avatar: {
     width: 40,
     height: 40,
@@ -333,23 +316,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginRight: 12,
   },
-  avatarText: {
-    color: "#088F8F",
-    fontWeight: "bold",
-    fontSize: 18,
-  },
-  personName: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: "#333",
-  },
-  itemCount: {
-    fontSize: 12,
-    color: "#999",
-  },
-  headerRight: {
-    alignItems: "flex-end",
-  },
+  avatarText: { color: "#088F8F", fontWeight: "bold", fontSize: 18 },
+  personName: { fontSize: 16, fontWeight: "600", color: "#333" },
+  itemCount: { fontSize: 12, color: "#999" },
+  headerRight: { alignItems: "flex-end" },
   personTotal: {
     fontSize: 16,
     fontWeight: "bold",
@@ -369,42 +339,18 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "#f0f0f0",
   },
-  debtDetails: {
-    flex: 1,
-    marginLeft: 15,
-  },
-  debtReason: {
-    fontSize: 14,
-    color: "#333",
-    fontWeight: "500",
-  },
-  debtDate: {
-    fontSize: 12,
-    color: "#999",
-    marginTop: 2,
-  },
-  debtAmount: {
-    fontSize: 14,
-    fontWeight: "bold",
-    color: "#333",
-  },
+  debtDetails: { flex: 1, marginLeft: 15 },
+  debtReason: { fontSize: 14, color: "#333", fontWeight: "500" },
+  debtDate: { fontSize: 12, color: "#999", marginTop: 2 },
+  debtAmount: { fontSize: 14, fontWeight: "bold", color: "#333" },
   emptyContainer: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
     opacity: 0.8,
   },
-  emptyText: {
-    fontSize: 18,
-    fontWeight: "600",
-    color: "#333",
-    marginTop: 20,
-  },
-  emptySubText: {
-    fontSize: 14,
-    color: "#999",
-    marginTop: 8,
-  },
+  emptyText: { fontSize: 18, fontWeight: "600", color: "#333", marginTop: 20 },
+  emptySubText: { fontSize: 14, color: "#999", marginTop: 8 },
   fab: {
     position: "absolute",
     bottom: 30,
@@ -420,5 +366,21 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 4,
+  },
+
+  // --- NEW STYLES ---
+  payButton: {
+    backgroundColor: "#e6fffa",
+    paddingVertical: 4,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#088F8F",
+    marginTop: 4,
+  },
+  payButtonText: {
+    color: "#088F8F",
+    fontWeight: "bold",
+    fontSize: 12,
   },
 });

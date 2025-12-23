@@ -29,6 +29,8 @@ export default function RootLayout() {
           name="add-debt"
           options={{ presentation: "modal", headerShown: false }}
         />
+
+        <Stack.Screen name="pay-debt" options={{ presentation: "modal" }} />
       </Stack>
       <StatusBar style="auto" />
     </ThemeProvider>
