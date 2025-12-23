@@ -23,6 +23,7 @@ if (
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 
+
 type Debt = {
   id: string;
   borrower_name: string;
