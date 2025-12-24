@@ -105,13 +105,13 @@ export default function PayDebtScreen() {
           Paying off{" "}
           <Text style={{ fontWeight: "bold" }}>{borrowerName}'s</Text> loan of{" "}
           <Text style={{ color: "#088F8F", fontWeight: "bold" }}>
-            ${currentAmount.toFixed(2)}
+            JOD{currentAmount.toFixed(2)}
           </Text>
           .
         </Text>
 
         <View style={styles.amountContainer}>
-          <Text style={styles.currencySymbol}>$</Text>
+          <Text style={styles.currencySymbol}>JOD</Text>
           <TextInput
             style={styles.amountInput}
             placeholder="0.00"

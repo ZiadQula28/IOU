@@ -168,7 +168,7 @@ export default function HomeScreen() {
         </View>
 
         <View style={styles.headerRight}>
-          <Text style={styles.personTotal}>${item.total.toFixed(2)}</Text>
+          <Text style={styles.personTotal}>JOD{item.total.toFixed(2)}</Text>
           <Ionicons
             name={item.isExpanded ? "chevron-up" : "chevron-down"}
             size={20}
@@ -203,7 +203,7 @@ export default function HomeScreen() {
 
               {/* Right Side: Amount & Small Pay Button */}
               <View style={{ alignItems: "flex-end" }}>
-                <Text style={styles.debtAmount}>${debt.amount.toFixed(2)}</Text>
+                <Text style={styles.debtAmount}>JOD{debt.amount.toFixed(2)}</Text>
 
                 <TouchableOpacity
                   style={styles.miniPayButton}
@@ -246,7 +246,7 @@ export default function HomeScreen() {
 
           <View style={styles.totalBadge}>
             <Text style={styles.totalLabel}>TOTAL OWED</Text>
-            <Text style={styles.totalValue}>${grandTotal.toFixed(2)}</Text>
+            <Text style={styles.totalValue}>JOD{grandTotal.toFixed(2)}</Text>
           </View>
         </View>
       </View>

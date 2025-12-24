@@ -95,6 +95,7 @@ export default function AddDebtScreen() {
           placeholder="e.g. John Doe"
           value={name}
           onChangeText={setName}
+          placeholderTextColor="#999"
         />
 
         {/* 2. Amount */}
@@ -107,6 +108,7 @@ export default function AddDebtScreen() {
             keyboardType="numeric"
             value={amount}
             onChangeText={setAmount}
+            placeholderTextColor="#999"
           />
         </View>
 
@@ -143,6 +145,7 @@ export default function AddDebtScreen() {
           onChangeText={setNote}
           multiline
           numberOfLines={3}
+          placeholderTextColor="#999"
         />
 
         {/* Save Button */}
