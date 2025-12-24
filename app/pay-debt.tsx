@@ -17,7 +17,10 @@ import { supabase } from "../lib/supabase";
 export default function PayDebtScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
-  const borrowerName = params.name as string; // We get the name from the previous screen
+  const borrowerName = params.name as string;
+
+  // NEW: Receive the current total so we can validate
+  const currentDebt = parseFloat((params.currentDebt as string) || "0");
 
   const [amount, setAmount] = useState("");
   const [loading, setLoading] = useState(false);
@@ -25,6 +28,19 @@ export default function PayDebtScreen() {
   async function handleSave() {
     if (!amount) {
       Alert.alert("Error", "Please enter an amount");
+      return;
+    }
+
+    const payValue = parseFloat(amount);
+
+    // 1. Validation Logic
+    if (payValue > currentDebt) {
+      Alert.alert(
+        "Overpayment Warning",
+        `This person only owes you $${currentDebt.toFixed(
+          2
+        )}. You cannot record a payment of $${payValue.toFixed(2)}.`
+      );
       return;
     }
 
@@ -37,14 +53,14 @@ export default function PayDebtScreen() {
       return;
     }
 
-    // LOGIC: We multiply by -1 to make it a "Credit" or "Payment"
-    const paymentAmount = parseFloat(amount) * -1;
+    // 2. Insert Negative Amount
+    const paymentAmount = payValue * -1;
 
     const { error } = await supabase.from("debts").insert({
       user_id: user.id,
       borrower_name: borrowerName,
       amount: paymentAmount,
-      description: "Partial Payment", // Auto-description
+      description: "Partial Payment",
       is_paid: false,
     });
 
@@ -71,10 +87,14 @@ export default function PayDebtScreen() {
         </View>
 
         <Text style={styles.subtitle}>
-          How much did{" "}
-          <Text style={{ fontWeight: "bold" }}>{borrowerName}</Text> give you
-          back?
+          <Text style={{ fontWeight: "bold" }}>{borrowerName}</Text> currently
+          owes{" "}
+          <Text style={{ color: "#088F8F", fontWeight: "bold" }}>
+            ${currentDebt.toFixed(2)}
+          </Text>
+          .
         </Text>
+        <Text style={styles.question}>How much are they paying now?</Text>
 
         <View style={styles.amountContainer}>
           <Text style={styles.currencySymbol}>$</Text>
@@ -111,7 +131,8 @@ const styles = StyleSheet.create({
     marginBottom: 30,
   },
   title: { fontSize: 24, fontWeight: "bold" },
-  subtitle: { fontSize: 16, color: "#666", marginBottom: 20 },
+  subtitle: { fontSize: 16, color: "#666", marginBottom: 5 },
+  question: { fontSize: 16, color: "#333", marginBottom: 20 },
   amountContainer: {
     flexDirection: "row",
     alignItems: "center",

@@ -182,7 +182,7 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 16,
-    fontWeight: "600",
+    fontWeight: "900",
     color: "#333",
     marginBottom: 8,
     marginTop: 10,
