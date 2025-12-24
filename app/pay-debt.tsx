@@ -17,10 +17,10 @@ import { supabase } from "../lib/supabase";
 export default function PayDebtScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
-  const borrowerName = params.name as string;
 
-  // NEW: Receive the current total so we can validate
-  const currentDebt = parseFloat((params.currentDebt as string) || "0");
+  const debtId = params.debtId as string;
+  const currentAmount = parseFloat((params.currentAmount as string) || "0");
+  const borrowerName = params.name as string;
 
   const [amount, setAmount] = useState("");
   const [loading, setLoading] = useState(false);
@@ -33,43 +33,58 @@ export default function PayDebtScreen() {
 
     const payValue = parseFloat(amount);
 
-    // 1. Validation Logic
-    if (payValue > currentDebt) {
+    // 1. Validation
+    if (payValue > currentAmount) {
       Alert.alert(
         "Overpayment Warning",
-        `This person only owes you $${currentDebt.toFixed(
+        `This specific loan is only $${currentAmount.toFixed(
           2
-        )}. You cannot record a payment of $${payValue.toFixed(2)}.`
+        )}. You cannot pay $${payValue.toFixed(2)} towards it.`
       );
       return;
     }
 
     setLoading(true);
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) {
+
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) throw new Error("No user found");
+
+      const newAmount = currentAmount - payValue;
+      const isFullyPaid = newAmount <= 0.01;
+
+      // 2. UPDATE existing debt (Lower the balance)
+      // If it reaches 0, we mark the original debt as paid too.
+      const { error: updateError } = await supabase
+        .from("debts")
+        .update({
+          amount: newAmount,
+          is_paid: isFullyPaid,
+        })
+        .eq("id", debtId);
+
+      if (updateError) throw updateError;
+
+      // 3. NEW: INSERT A RECEIPT (For History)
+      // We save a negative record so the History screen sees the payment transaction.
+      const { error: receiptError } = await supabase.from("debts").insert({
+        user_id: user.id,
+        borrower_name: borrowerName,
+        amount: -payValue, // Negative to show as Green Payment
+        description: `Partial Payment`,
+        is_paid: true, // Immediately send to History
+        due_date: new Date().toISOString(),
+      });
+
+      if (receiptError) throw receiptError;
+
       setLoading(false);
-      return;
-    }
-
-    // 2. Insert Negative Amount
-    const paymentAmount = payValue * -1;
-
-    const { error } = await supabase.from("debts").insert({
-      user_id: user.id,
-      borrower_name: borrowerName,
-      amount: paymentAmount,
-      description: "Partial Payment",
-      is_paid: false,
-    });
-
-    setLoading(false);
-
-    if (error) {
-      Alert.alert("Error", error.message);
-    } else {
       router.back();
+    } catch (error) {
+      setLoading(false);
+      if (error instanceof Error) Alert.alert("Error", error.message);
     }
   }
 
@@ -87,14 +102,13 @@ export default function PayDebtScreen() {
         </View>
 
         <Text style={styles.subtitle}>
-          <Text style={{ fontWeight: "bold" }}>{borrowerName}</Text> currently
-          owes{" "}
+          Paying off{" "}
+          <Text style={{ fontWeight: "bold" }}>{borrowerName}'s</Text> loan of{" "}
           <Text style={{ color: "#088F8F", fontWeight: "bold" }}>
-            ${currentDebt.toFixed(2)}
+            ${currentAmount.toFixed(2)}
           </Text>
           .
         </Text>
-        <Text style={styles.question}>How much are they paying now?</Text>
 
         <View style={styles.amountContainer}>
           <Text style={styles.currencySymbol}>$</Text>
@@ -114,7 +128,7 @@ export default function PayDebtScreen() {
           disabled={loading}
         >
           <Text style={styles.saveButtonText}>
-            {loading ? "Saving..." : "Subtract from Debt"}
+            {loading ? "Saving..." : "Confirm Payment"}
           </Text>
         </TouchableOpacity>
       </ScrollView>
@@ -131,8 +145,7 @@ const styles = StyleSheet.create({
     marginBottom: 30,
   },
   title: { fontSize: 24, fontWeight: "bold" },
-  subtitle: { fontSize: 16, color: "#666", marginBottom: 5 },
-  question: { fontSize: 16, color: "#333", marginBottom: 20 },
+  subtitle: { fontSize: 16, color: "#666", marginBottom: 20 },
   amountContainer: {
     flexDirection: "row",
     alignItems: "center",

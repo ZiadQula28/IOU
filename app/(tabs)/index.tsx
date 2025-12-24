@@ -71,11 +71,12 @@ export default function HomeScreen() {
         .from("debts")
         .select("*")
         .eq("user_id", user.id)
-        .eq("is_paid", false)
+        .eq("is_paid", false) // Only get active debts
+        .gt("amount", 0) // Safety check: ensure we don't fetch weird negative rows
         .order("created_at", { ascending: false });
 
       if (error) throw error;
-      if (debts) processDebts(debts, user.id);
+      if (debts) processDebts(debts);
     } catch (error) {
       if (error instanceof Error) Alert.alert("Error", error.message);
     } finally {
@@ -83,12 +84,11 @@ export default function HomeScreen() {
     }
   }
 
-  function processDebts(debts: Debt[], userId: string) {
+  function processDebts(debts: Debt[]) {
     const groups: { [key: string]: GroupedDebt } = {};
     let total = 0;
 
     debts.forEach((debt) => {
-      // FIX 1: Normalize names (Trim spaces) to prevent "John" vs "John " duplicates
       const normalizedName = debt.borrower_name.trim();
 
       if (!groups[normalizedName]) {
@@ -104,32 +104,8 @@ export default function HomeScreen() {
       total += debt.amount;
     });
 
-    const groupsArray = Object.values(groups);
-
-    // FIX 2: Check for Zero Balance.
-    // If grouped total is <= 0 (floating point tolerance), auto-archive it.
-    groupsArray.forEach((group) => {
-      if (group.total <= 0.01) {
-        archiveGroup(group.name, userId);
-      }
-    });
-
-    // Filter out groups that are effectively paid (0 or negative) so they don't clutter the list
-    // while the async archive happens in the background.
-    const activeGroups = groupsArray.filter((g) => g.total > 0.01);
-
-    setGroupedDebts(activeGroups);
+    setGroupedDebts(Object.values(groups));
     setGrandTotal(total);
-  }
-
-  // Helper to move a whole person to history if they reach 0
-  async function archiveGroup(name: string, userId: string) {
-    await supabase
-      .from("debts")
-      .update({ is_paid: true })
-      .eq("user_id", userId)
-      .eq("borrower_name", name);
-    // We don't need to refetch immediately, it will clear on next load
   }
 
   const toggleExpand = (index: number) => {
@@ -139,51 +115,23 @@ export default function HomeScreen() {
     setGroupedDebts(newDebts);
   };
 
-  // FIX 3: Smart Payoff
-  // When clicking the circle, we don't just close the item.
-  // We pay off the *remaining balance* of the person.
-  const handleMarkPaid = async (
-    personName: string,
-    currentTotalOwed: number
-  ) => {
-    if (currentTotalOwed <= 0) return;
-
+  // LOGIC FIX: Pay off ONE specific loan completely
+  const handleMarkPaid = async (debtId: string, amount: number) => {
     Alert.alert(
-      "Clear Debt?",
-      `This will record a final payment of $${currentTotalOwed.toFixed(
-        2
-      )} and mark ${personName}'s account as fully paid.`,
+      "Clear This Loan?",
+      `Mark this specific $${amount.toFixed(2)} loan as fully paid?`,
       [
         { text: "Cancel", style: "cancel" },
         {
-          text: "Confirm",
+          text: "Yes, Clear It",
           onPress: async () => {
             try {
-              const {
-                data: { user },
-              } = await supabase.auth.getUser();
-              if (!user) return;
-
-              // 1. Insert the "Closing Payment" to make math perfect
-              // (Negative amount equal to what they currently owe)
-              await supabase.from("debts").insert({
-                user_id: user.id,
-                borrower_name: personName,
-                amount: -currentTotalOwed,
-                description: "Final Payoff / Cleared",
-                is_paid: true, // Insert as paid immediately so it goes to history
-              });
-
-              // 2. Mark all other items for this person as paid
               const { error } = await supabase
                 .from("debts")
-                .update({ is_paid: true })
-                .eq("user_id", user.id)
-                .eq("borrower_name", personName);
+                .update({ is_paid: true }) // Just mark this one row as paid
+                .eq("id", debtId);
 
               if (error) throw error;
-
-              // 3. Refresh
               fetchData();
             } catch (error) {
               Alert.alert("Error", "Could not update debt.");
@@ -215,45 +163,30 @@ export default function HomeScreen() {
           </View>
           <View>
             <Text style={styles.personName}>{item.name}</Text>
-            <Text style={styles.itemCount}>
-              {item.items.filter((d) => d.amount > 0).length} items pending
-            </Text>
+            <Text style={styles.itemCount}>{item.items.length} loans</Text>
           </View>
         </View>
 
         <View style={styles.headerRight}>
           <Text style={styles.personTotal}>${item.total.toFixed(2)}</Text>
-
-          {item.isExpanded ? (
-            <TouchableOpacity
-              style={styles.payButton}
-              onPress={() =>
-                router.push({
-                  pathname: "/pay-debt" as any,
-                  params: {
-                    name: item.name,
-                    currentDebt: item.total.toString(),
-                  },
-                })
-              }
-            >
-              <Text style={styles.payButtonText}>PARTIAL PAY</Text>
-            </TouchableOpacity>
-          ) : (
-            <Ionicons name="chevron-down" size={20} color="#999" />
-          )}
+          <Ionicons
+            name={item.isExpanded ? "chevron-up" : "chevron-down"}
+            size={20}
+            color="#999"
+          />
         </View>
       </TouchableOpacity>
 
       {item.isExpanded && (
         <View style={styles.itemsList}>
-          {item.items
-            .filter((debt) => debt.amount > 0)
-            .map((debt) => (
-              <View key={debt.id} style={styles.debtItem}>
-                {/* FIX 4: The checkmark now clears the WHOLE person, not just one row */}
+          {item.items.map((debt) => (
+            <View key={debt.id} style={styles.debtItem}>
+              {/* Left Side: Checkbox & Info */}
+              <View
+                style={{ flexDirection: "row", alignItems: "center", flex: 1 }}
+              >
                 <TouchableOpacity
-                  onPress={() => handleMarkPaid(item.name, item.total)}
+                  onPress={() => handleMarkPaid(debt.id, debt.amount)}
                 >
                   <Ionicons name="ellipse-outline" size={24} color="#ccc" />
                 </TouchableOpacity>
@@ -266,12 +199,30 @@ export default function HomeScreen() {
                     {new Date(debt.due_date).toLocaleDateString()}
                   </Text>
                 </View>
-
-                <Text style={styles.debtAmount}>
-                  ${Math.abs(debt.amount).toFixed(2)}
-                </Text>
               </View>
-            ))}
+
+              {/* Right Side: Amount & Small Pay Button */}
+              <View style={{ alignItems: "flex-end" }}>
+                <Text style={styles.debtAmount}>${debt.amount.toFixed(2)}</Text>
+
+                <TouchableOpacity
+                  style={styles.miniPayButton}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/pay-debt" as any,
+                      params: {
+                        name: item.name,
+                        debtId: debt.id, // Pass specific ID
+                        currentAmount: debt.amount.toString(),
+                      },
+                    })
+                  }
+                >
+                  <Text style={styles.miniPayText}>PAY PART</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ))}
         </View>
       )}
     </View>
@@ -419,13 +370,14 @@ const styles = StyleSheet.create({
   },
   debtItem: {
     flexDirection: "row",
+    justifyContent: "space-between",
     alignItems: "center",
     paddingVertical: 15,
     paddingHorizontal: 20,
     borderBottomWidth: 1,
     borderBottomColor: "#f0f0f0",
   },
-  debtDetails: { flex: 1, marginLeft: 15 },
+  debtDetails: { marginLeft: 15, flex: 1 },
   debtReason: { fontSize: 14, color: "#333", fontWeight: "500" },
   debtDate: { fontSize: 12, color: "#999", marginTop: 2 },
   debtAmount: { fontSize: 14, fontWeight: "bold", color: "#333" },
@@ -453,18 +405,16 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 4,
   },
-  payButton: {
-    backgroundColor: "#e6fffa",
+  miniPayButton: {
+    backgroundColor: "#e0f2f1",
     paddingVertical: 4,
     paddingHorizontal: 8,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#088F8F",
+    borderRadius: 6,
     marginTop: 4,
   },
-  payButtonText: {
+  miniPayText: {
     color: "#088F8F",
-    fontWeight: "bold",
+    fontWeight: "700",
     fontSize: 10,
   },
 });
