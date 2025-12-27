@@ -15,20 +15,34 @@ import {
 } from "react-native";
 import { supabase } from "../lib/supabase";
 
+const toTitleCase = (str: string) => {
+  return str.replace(
+    /\w\S*/g,
+    (text) => text.charAt(0).toUpperCase() + text.substring(1).toLowerCase()
+  );
+};
+
 export default function AddDebtScreen() {
   const router = useRouter();
-  const [loading, setLoading] = useState(false);
 
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [date, setDate] = useState(new Date());
-
   const [showDatePicker, setShowDatePicker] = useState(false);
+  const [loading, setLoading] = useState(false);
+
+  const onChangeDate = (event: any, selectedDate?: Date) => {
+    const currentDate = selectedDate || date;
+    if (Platform.OS === "android") {
+      setShowDatePicker(false);
+    }
+    setDate(currentDate);
+  };
 
   async function handleSave() {
-    if (!name || !amount) {
-      Alert.alert("Missing Info", "Please enter a name and amount");
+    if (!amount || !name) {
+      Alert.alert("Error", "Please enter a name and amount");
       return;
     }
 
@@ -38,16 +52,21 @@ export default function AddDebtScreen() {
       data: { user },
     } = await supabase.auth.getUser();
     if (!user) {
+      Alert.alert("Error", "No user found");
       setLoading(false);
       return;
     }
 
+    // 2. Clean the name before saving
+    const cleanName = toTitleCase(name.trim());
+
     const { error } = await supabase.from("debts").insert({
       user_id: user.id,
-      borrower_name: name,
-      amount: parseFloat(amount), // Convert string "50" to number 50.00
+      borrower_name: cleanName,
+      amount: parseFloat(amount),
       description: note,
       due_date: date.toISOString(),
+      is_paid: false,
     });
 
     setLoading(false);
@@ -59,94 +78,82 @@ export default function AddDebtScreen() {
     }
   }
 
-  const onDateChange = (event: any, selectedDate?: Date) => {
-    setShowDatePicker(false);
-    if (selectedDate) {
-      setDate(selectedDate);
-    }
-  };
-
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === "ios" ? "padding" : "height"}
       style={{ flex: 1 }}
     >
-      <ScrollView
-        style={styles.container}
-        contentContainerStyle={{ paddingBottom: 40 }}
-      >
-        {/* Header with Close Button */}
+      <ScrollView style={styles.container}>
+        {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.title}>New IOU</Text>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.closeButton}
-          >
+          <Text style={styles.headerTitle}>New IOU</Text>
+          <TouchableOpacity onPress={() => router.back()}>
             <Ionicons name="close" size={28} color="#333" />
           </TouchableOpacity>
         </View>
 
-        {/* --- Form Fields --- */}
-
-        {/* 1. Name */}
-        <Text style={styles.label}>Who owes you?</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="e.g. John Doe"
-          value={name}
-          onChangeText={setName}
-          placeholderTextColor="#999"
-        />
-
-        {/* 2. Amount */}
-        <Text style={styles.label}>How much?</Text>
-        <View style={styles.amountContainer}>
-          <Text style={styles.currencySymbol}>JOD</Text>
+        {/* Name Input */}
+        <View style={styles.inputGroup}>
+          <Text style={styles.label}>Who owes you?</Text>
           <TextInput
-            style={styles.amountInput}
-            placeholder="0.00"
-            keyboardType="numeric"
-            value={amount}
-            onChangeText={setAmount}
+            style={styles.input}
+            placeholder="e.g. John Doe"
             placeholderTextColor="#999"
+            value={name}
+            onChangeText={setName}
           />
         </View>
 
-        {/* 3. Date */}
-        <Text style={styles.label}>Date Lent</Text>
-        <TouchableOpacity
-          style={styles.dateButton}
-          onPress={() => setShowDatePicker(true)}
-        >
-          <Ionicons
-            name="calendar-outline"
-            size={20}
-            color="#666"
-            style={{ marginRight: 10 }}
-          />
-          <Text style={styles.dateText}>{date.toLocaleDateString()}</Text>
-        </TouchableOpacity>
+        {/* Amount Input */}
+        <View style={styles.inputGroup}>
+          <Text style={styles.label}>How much?</Text>
+          <View style={styles.amountWrapper}>
+            <Text style={styles.currency}>JOD</Text>
+            <TextInput
+              style={styles.amountInput}
+              placeholder="0.00"
+              placeholderTextColor="#999"
+              keyboardType="numeric"
+              value={amount}
+              onChangeText={setAmount}
+            />
+          </View>
+        </View>
 
-        {showDatePicker && (
-          <DateTimePicker
-            value={date}
-            mode="date"
-            display="default"
-            onChange={onDateChange}
-          />
-        )}
+        {/* Date Picker */}
+        <View style={styles.inputGroup}>
+          <Text style={styles.label}>Date Lent</Text>
+          <TouchableOpacity
+            style={styles.dateButton}
+            onPress={() => setShowDatePicker(!showDatePicker)}
+          >
+            <Ionicons name="calendar-outline" size={20} color="#666" />
+            <Text style={styles.dateText}>{date.toLocaleDateString()}</Text>
+          </TouchableOpacity>
 
-        {/* 4. Note (Optional) */}
-        <Text style={styles.label}>Note (Optional)</Text>
-        <TextInput
-          style={[styles.input, styles.textArea]}
-          placeholder="What was this for? (e.g. Dinner, Rent)"
-          value={note}
-          onChangeText={setNote}
-          multiline
-          numberOfLines={3}
-          placeholderTextColor="#999"
-        />
+          {showDatePicker && (
+            <DateTimePicker
+              value={date}
+              mode="date"
+              display="default"
+              onChange={onChangeDate}
+            />
+          )}
+        </View>
+
+        {/* Note Input */}
+        <View style={styles.inputGroup}>
+          <Text style={styles.label}>Note (Optional)</Text>
+          <TextInput
+            style={[styles.input, styles.textArea]}
+            placeholder="What was this for? (e.g. Dinner, Rent)"
+            placeholderTextColor="#999"
+            value={note}
+            onChangeText={setNote}
+            multiline
+            numberOfLines={3}
+          />
+        </View>
 
         {/* Save Button */}
         <TouchableOpacity
@@ -164,41 +171,25 @@ export default function AddDebtScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#fff",
-    padding: 20,
-  },
+  container: { flex: 1, backgroundColor: "#fff", padding: 20 },
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "center",
+    marginTop: 10,
     marginBottom: 30,
-    marginTop: 10,
   },
-  title: {
-    fontSize: 24,
-    fontWeight: "bold",
-  },
-  closeButton: {
-    padding: 5,
-  },
-  label: {
-    fontSize: 16,
-    fontWeight: "900",
-    color: "#333",
-    marginBottom: 8,
-    marginTop: 10,
-  },
+  headerTitle: { fontSize: 24, fontWeight: "bold" },
+  inputGroup: { marginBottom: 20 },
+  label: { fontSize: 16, fontWeight: "600", marginBottom: 8, color: "#333" },
   input: {
     backgroundColor: "#f9f9f9",
     padding: 15,
     borderRadius: 12,
+    fontSize: 16,
     borderWidth: 1,
     borderColor: "#eee",
-    fontSize: 16,
   },
-  amountContainer: {
+  amountWrapper: {
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "#f9f9f9",
@@ -207,22 +198,13 @@ const styles = StyleSheet.create({
     borderColor: "#eee",
     paddingHorizontal: 15,
   },
-  currencySymbol: {
-    fontSize: 20,
+  currency: {
+    fontSize: 16,
     fontWeight: "bold",
     color: "#333",
     marginRight: 10,
   },
-  amountInput: {
-    flex: 1,
-    paddingVertical: 15,
-    fontSize: 20,
-    fontWeight: "bold",
-  },
-  textArea: {
-    height: 100,
-    textAlignVertical: "top",
-  },
+  amountInput: { flex: 1, paddingVertical: 15, fontSize: 16 },
   dateButton: {
     flexDirection: "row",
     alignItems: "center",
@@ -232,21 +214,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#eee",
   },
-  dateText: {
-    fontSize: 16,
-    color: "#333",
-  },
+  dateText: { marginLeft: 10, fontSize: 16, color: "#333" },
+  textArea: { height: 100, textAlignVertical: "top" },
   saveButton: {
     backgroundColor: "#088F8F",
     padding: 18,
     borderRadius: 12,
     alignItems: "center",
-    marginTop: 40,
-    marginBottom: 20,
+    marginTop: 10,
   },
-  saveButtonText: {
-    color: "#fff",
-    fontSize: 18,
-    fontWeight: "bold",
-  },
+  saveButtonText: { color: "#fff", fontSize: 18, fontWeight: "bold" },
 });
