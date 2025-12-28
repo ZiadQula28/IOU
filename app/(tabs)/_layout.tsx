@@ -1,33 +1,43 @@
-import FontAwesome from "@expo/vector-icons/FontAwesome";
+import { Ionicons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
-import React from "react";
 
 export default function TabLayout() {
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: "#088F8F", // Your Teal color
-        headerShown: false, // Hides the top header
+        tabBarActiveTintColor: "#088F8F",
+        tabBarInactiveTintColor: "#999",
+        headerShown: false,
+        tabBarStyle: { paddingBottom: 5, height: 60 },
       }}
     >
-      {/* 1. The Home Tab */}
       <Tabs.Screen
         name="index"
         options={{
           title: "Debts",
           tabBarIcon: ({ color }) => (
-            <FontAwesome size={28} name="list" color={color} />
+            <Ionicons name="list" size={28} color={color} />
           ),
         }}
       />
 
-      {/* 2. The Profile Tab */}
+      {/* --- NEW HISTORY TAB --- */}
+      <Tabs.Screen
+        name="history"
+        options={{
+          title: "History",
+          tabBarIcon: ({ color }) => (
+            <Ionicons name="time-outline" size={28} color={color} />
+          ),
+        }}
+      />
+
       <Tabs.Screen
         name="profile"
         options={{
           title: "Profile",
           tabBarIcon: ({ color }) => (
-            <FontAwesome size={28} name="user" color={color} />
+            <Ionicons name="person-outline" size={28} color={color} />
           ),
         }}
       />

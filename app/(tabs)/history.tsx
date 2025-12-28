@@ -1,16 +1,15 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   SectionList,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { supabase } from "../lib/supabase";
+import { supabase } from "../../lib/supabase"; // Fixed path
 
 type Debt = {
   id: string;
@@ -22,23 +21,24 @@ type Debt = {
 };
 
 export default function HistoryScreen() {
-  const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [historySections, setHistorySections] = useState<
     { title: string; data: Debt[] }[]
   >([]);
 
-  useEffect(() => {
-    fetchHistory();
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      fetchHistory();
+    }, [])
+  );
 
   async function fetchHistory() {
+    setLoading(true);
     const {
       data: { user },
     } = await supabase.auth.getUser();
     if (!user) return;
 
-    // Fetch ALL items where is_paid is TRUE
     const { data, error } = await supabase
       .from("debts")
       .select("*")
@@ -51,7 +51,6 @@ export default function HistoryScreen() {
   }
 
   function processHistory(debts: Debt[]) {
-    // Group by Name for cleaner history
     const grouped = debts.reduce((acc, debt) => {
       if (!acc[debt.borrower_name]) {
         acc[debt.borrower_name] = [];
@@ -80,7 +79,6 @@ export default function HistoryScreen() {
           </Text>
         </View>
         <View style={{ alignItems: "flex-end" }}>
-          {/* Show Partial Payments in Green, Debts in Black */}
           <Text
             style={[styles.amount, item.amount < 0 && { color: "#16a34a" }]}
           >
@@ -98,9 +96,6 @@ export default function HistoryScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={24} color="#333" />
-        </TouchableOpacity>
         <Text style={styles.title}>Transaction History</Text>
       </View>
 
@@ -131,14 +126,11 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#f5f7fa" },
   header: {
     padding: 20,
-    flexDirection: "row",
-    alignItems: "center",
     backgroundColor: "#fff",
     borderBottomWidth: 1,
     borderBottomColor: "#eee",
   },
-  backBtn: { marginRight: 15 },
-  title: { fontSize: 20, fontWeight: "bold" },
+  title: { fontSize: 24, fontWeight: "bold", color: "#333" },
   sectionHeader: {
     fontSize: 18,
     fontWeight: "bold",

@@ -23,7 +23,7 @@ if (
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 
-type Debt = {
+type Debt = { 
   id: string;
   borrower_name: string;
   amount: number;
@@ -71,8 +71,8 @@ export default function HomeScreen() {
         .from("debts")
         .select("*")
         .eq("user_id", user.id)
-        .eq("is_paid", false) // Only get active debts
-        .gt("amount", 0) // Safety check: ensure we don't fetch weird negative rows
+        .eq("is_paid", false)
+        .gt("amount", 0)
         .order("created_at", { ascending: false });
 
       if (error) throw error;
@@ -115,11 +115,10 @@ export default function HomeScreen() {
     setGroupedDebts(newDebts);
   };
 
-  // LOGIC FIX: Pay off ONE specific loan completely
   const handleMarkPaid = async (debtId: string, amount: number) => {
     Alert.alert(
       "Clear This Loan?",
-      `Mark this specific $${amount.toFixed(2)} loan as fully paid?`,
+      `Mark this specific JOD${amount.toFixed(2)} loan as fully paid?`,
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -128,7 +127,7 @@ export default function HomeScreen() {
             try {
               const { error } = await supabase
                 .from("debts")
-                .update({ is_paid: true }) // Just mark this one row as paid
+                .update({ is_paid: true })
                 .eq("id", debtId);
 
               if (error) throw error;
@@ -181,7 +180,6 @@ export default function HomeScreen() {
         <View style={styles.itemsList}>
           {item.items.map((debt) => (
             <View key={debt.id} style={styles.debtItem}>
-              {/* Left Side: Checkbox & Info */}
               <View
                 style={{ flexDirection: "row", alignItems: "center", flex: 1 }}
               >
@@ -201,9 +199,10 @@ export default function HomeScreen() {
                 </View>
               </View>
 
-              {/* Right Side: Amount & Small Pay Button */}
               <View style={{ alignItems: "flex-end" }}>
-                <Text style={styles.debtAmount}>JOD{debt.amount.toFixed(2)}</Text>
+                <Text style={styles.debtAmount}>
+                  JOD{debt.amount.toFixed(2)}
+                </Text>
 
                 <TouchableOpacity
                   style={styles.miniPayButton}
@@ -212,7 +211,7 @@ export default function HomeScreen() {
                       pathname: "/pay-debt" as any,
                       params: {
                         name: item.name,
-                        debtId: debt.id, // Pass specific ID
+                        debtId: debt.id,
                         currentAmount: debt.amount.toString(),
                       },
                     })
@@ -230,24 +229,17 @@ export default function HomeScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
+      {/* --- FIXED HEADER SECTION --- */}
       <View style={styles.topBar}>
         <View>
           <Text style={styles.greeting}>Welcome back,</Text>
           <Text style={styles.username}>{username}</Text>
         </View>
 
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-          <TouchableOpacity
-            style={styles.historyButton}
-            onPress={() => router.push("/history" as any)}
-          >
-            <Ionicons name="time-outline" size={24} color="#088F8F" />
-          </TouchableOpacity>
-
-          <View style={styles.totalBadge}>
-            <Text style={styles.totalLabel}>TOTAL OWED</Text>
-            <Text style={styles.totalValue}>JOD{grandTotal.toFixed(2)}</Text>
-          </View>
+        {/* Removed the extra history button block and kept only one Total Badge */}
+        <View style={styles.totalBadge}>
+          <Text style={styles.totalLabel}>TOTAL OWED</Text>
+          <Text style={styles.totalValue}>JOD{grandTotal.toFixed(2)}</Text>
         </View>
       </View>
 
@@ -298,15 +290,6 @@ const styles = StyleSheet.create({
   },
   greeting: { fontSize: 14, color: "#666" },
   username: { fontSize: 22, fontWeight: "bold", color: "#333" },
-  historyButton: {
-    backgroundColor: "#fff",
-    padding: 10,
-    borderRadius: 12,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    elevation: 2,
-  },
   totalBadge: {
     backgroundColor: "#088F8F",
     paddingVertical: 10,
