@@ -23,7 +23,7 @@ if (
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 
-type Debt = { 
+type Debt = {
   id: string;
   borrower_name: string;
   amount: number;
@@ -141,6 +141,7 @@ export default function HomeScreen() {
     );
   };
 
+  // --- MODIFIED RENDERGROUP ---
   const renderGroup = ({
     item,
     index,
@@ -149,12 +150,20 @@ export default function HomeScreen() {
     index: number;
   }) => (
     <View style={styles.card}>
-      <TouchableOpacity
-        style={styles.cardHeader}
-        onPress={() => toggleExpand(index)}
-        activeOpacity={0.7}
-      >
-        <View style={styles.headerLeft}>
+      {/* The container is now a View, not a TouchableOpacity */}
+      <View style={styles.cardHeader}>
+        {/* ZONE 1 (LEFT): Click to ADD NEW DEBT for this person */}
+        <TouchableOpacity
+          style={styles.headerLeft}
+          activeOpacity={0.6}
+          onPress={() => {
+            // Navigate to add-debt and pass the name
+            router.push({
+              pathname: "/add-debt",
+              params: { prefilledName: item.name },
+            });
+          }}
+        >
           <View style={styles.avatar}>
             <Text style={styles.avatarText}>
               {item.name.charAt(0).toUpperCase()}
@@ -164,17 +173,24 @@ export default function HomeScreen() {
             <Text style={styles.personName}>{item.name}</Text>
             <Text style={styles.itemCount}>{item.items.length} loans</Text>
           </View>
-        </View>
+        </TouchableOpacity>
 
-        <View style={styles.headerRight}>
+        {/* ZONE 2 (RIGHT): Click to EXPAND/COLLAPSE list */}
+        <TouchableOpacity
+          style={styles.headerRight}
+          activeOpacity={0.6}
+          onPress={() => toggleExpand(index)}
+          // Added padding to make the expand tap area bigger easier to hit
+          hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+        >
           <Text style={styles.personTotal}>JOD{item.total.toFixed(2)}</Text>
           <Ionicons
             name={item.isExpanded ? "chevron-up" : "chevron-down"}
             size={20}
             color="#999"
           />
-        </View>
-      </TouchableOpacity>
+        </TouchableOpacity>
+      </View>
 
       {item.isExpanded && (
         <View style={styles.itemsList}>
@@ -229,14 +245,12 @@ export default function HomeScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* --- FIXED HEADER SECTION --- */}
       <View style={styles.topBar}>
         <View>
           <Text style={styles.greeting}>Welcome back,</Text>
           <Text style={styles.username}>{username}</Text>
         </View>
 
-        {/* Removed the extra history button block and kept only one Total Badge */}
         <View style={styles.totalBadge}>
           <Text style={styles.totalLabel}>TOTAL OWED</Text>
           <Text style={styles.totalValue}>JOD{grandTotal.toFixed(2)}</Text>
@@ -326,7 +340,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 15,
   },
-  headerLeft: { flexDirection: "row", alignItems: "center" },
+  headerLeft: { flexDirection: "row", alignItems: "center", flex: 1 }, // Added flex: 1 so it takes available space
   avatar: {
     width: 40,
     height: 40,
@@ -339,7 +353,7 @@ const styles = StyleSheet.create({
   avatarText: { color: "#088F8F", fontWeight: "bold", fontSize: 18 },
   personName: { fontSize: 16, fontWeight: "600", color: "#333" },
   itemCount: { fontSize: 12, color: "#999" },
-  headerRight: { alignItems: "flex-end" },
+  headerRight: { alignItems: "flex-end", paddingLeft: 10 }, // Added padding for separation
   personTotal: {
     fontSize: 16,
     fontWeight: "bold",

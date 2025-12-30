@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router"; // Import useLocalSearchParams
 import { useState } from "react";
 import {
   Alert,
@@ -15,6 +15,7 @@ import {
 } from "react-native";
 import { supabase } from "../lib/supabase";
 
+// Helper function to Title Case names
 const toTitleCase = (str: string) => {
   return str.replace(
     /\w\S*/g,
@@ -24,8 +25,12 @@ const toTitleCase = (str: string) => {
 
 export default function AddDebtScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams(); // Get params passed from Home Screen
 
-  const [name, setName] = useState("");
+  // Check if a name was prefilled. If so, use it as initial state.
+  const prefilledName = (params.prefilledName as string) || "";
+
+  const [name, setName] = useState(prefilledName);
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [date, setDate] = useState(new Date());
@@ -57,7 +62,6 @@ export default function AddDebtScreen() {
       return;
     }
 
-    // 2. Clean the name before saving
     const cleanName = toTitleCase(name.trim());
 
     const { error } = await supabase.from("debts").insert({
@@ -101,6 +105,8 @@ export default function AddDebtScreen() {
             placeholderTextColor="#999"
             value={name}
             onChangeText={setName}
+            // Only autofocus here if name is NOT prefilled
+            autoFocus={!prefilledName}
           />
         </View>
 
@@ -116,6 +122,8 @@ export default function AddDebtScreen() {
               keyboardType="numeric"
               value={amount}
               onChangeText={setAmount}
+              // Autofocus here if name IS prefilled
+              autoFocus={!!prefilledName}
             />
           </View>
         </View>
