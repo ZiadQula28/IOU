@@ -82,7 +82,7 @@ export default function HistoryScreen() {
           <Text
             style={[styles.amount, item.amount < 0 && { color: "#16a34a" }]}
           >
-            {item.amount < 0 ? "Partial Pay" : ""} $
+            {item.amount < 0 ? "Partial Pay" : ""} JOD
             {Math.abs(item.amount).toFixed(2)}
           </Text>
           <View style={styles.badge}>
