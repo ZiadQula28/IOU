@@ -1,0 +1,14 @@
+// Cloudflare configuration for hosting the web version of IOU.
+// The app is static files only (no server code): `npm run build:web`
+// produces ./dist and Cloudflare serves it.
+// Docs: https://developers.cloudflare.com/workers/static-assets/
+{
+  "name": "iou",
+  "compatibility_date": "2026-10-01",
+  "assets": {
+    "directory": "./dist",
+    // Any URL that isn't a file (e.g. /history) gets index.html, so links
+    // and page refreshes work in this single-page app.
+    "not_found_handling": "single-page-application"
+  }
+}

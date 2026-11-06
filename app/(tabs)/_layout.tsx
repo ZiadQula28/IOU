@@ -1,14 +1,23 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { COLORS } from "@/constants/colors";
 
 export default function TabLayout() {
+  // Leave room for the iPhone home indicator so the tab labels aren't
+  // hidden behind it (on phones without one, insets.bottom is 0).
+  const insets = useSafeAreaInsets();
+
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: "#088F8F",
-        tabBarInactiveTintColor: "#999",
+        tabBarActiveTintColor: COLORS.primary,
+        tabBarInactiveTintColor: COLORS.textFaint,
         headerShown: false,
-        tabBarStyle: { paddingBottom: 5, height: 60 },
+        tabBarStyle: {
+          paddingBottom: 5 + insets.bottom,
+          height: 60 + insets.bottom,
+        },
       }}
     >
       <Tabs.Screen
@@ -21,7 +30,6 @@ export default function TabLayout() {
         }}
       />
 
-      {/* --- NEW HISTORY TAB --- */}
       <Tabs.Screen
         name="history"
         options={{

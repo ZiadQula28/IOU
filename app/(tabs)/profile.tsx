@@ -1,11 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
 import { decode } from "base64-arraybuffer";
 import * as ImagePicker from "expo-image-picker";
-import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Image,
   ScrollView,
   StyleSheet,
@@ -15,156 +13,154 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { supabase } from "../../lib/supabase";
+import { COLORS } from "@/constants/colors";
+import { useAuth } from "@/lib/auth";
+import { useData } from "@/lib/data";
+import { confirmAsync, showAlert } from "@/lib/dialogs";
+import { supabase } from "@/lib/supabase";
+
+const OFFLINE_MESSAGE = "You're offline. Please try again when you're connected.";
+
+function formatSyncTime(iso: string | null): string {
+  if (!iso) return "never";
+  return new Date(iso).toLocaleString("en-GB", {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
 
 export default function ProfileScreen() {
-  const [loading, setLoading] = useState(true);
+  const { user, signOut } = useAuth();
+  const {
+    profile,
+    pendingCount,
+    syncing,
+    reachable,
+    lastSyncedAt,
+    refresh,
+    updateProfileLocally,
+  } = useData();
+
+  const [editedName, setEditedName] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [username, setUsername] = useState("");
-  const [email, setEmail] = useState("");
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
-  const router = useRouter();
+  const [signingOut, setSigningOut] = useState(false);
 
-  // 1. Fetch Data on Load
-  useEffect(() => {
-    getProfile();
-  }, []);
+  // Show the saved name until the user starts typing.
+  const name = editedName ?? profile?.full_name ?? "";
+  const email = profile?.email || user?.email || "";
 
-  async function getProfile() {
-    try {
-      setLoading(true);
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      if (!user) return;
-
-      const { data, error, status } = await supabase
-        .from("profiles")
-        .select("full_name, avatar_url, email")
-        .eq("id", user.id)
-        .single();
-
-      if (error && status !== 406) throw error;
-
-      if (data) {
-        setUsername(data.full_name);
-        setEmail(data.email || user.email || "");
-        setAvatarUrl(data.avatar_url);
-      }
-    } catch (error) {
-      if (error instanceof Error) Alert.alert("Error", error.message);
-    } finally {
-      setLoading(false);
+  async function saveProfile() {
+    if (!user) return;
+    const fullName = name.trim();
+    if (!fullName) {
+      showAlert("Missing name", "Please enter your name.");
+      return;
     }
+    setSaving(true);
+    const { error, status } = await supabase.from("profiles").upsert({
+      id: user.id,
+      full_name: fullName,
+      email,
+      updated_at: new Date().toISOString(),
+    });
+    setSaving(false);
+
+    if (error) {
+      showAlert("Couldn't save", status === 0 ? OFFLINE_MESSAGE : error.message);
+      return;
+    }
+    updateProfileLocally({ full_name: fullName });
+    setEditedName(null);
+    showAlert("Saved", "Your profile was updated.");
   }
 
-  // 2. Save Changes
-  async function updateProfile() {
-    try {
-      setLoading(true);
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) throw new Error("No user on the session!");
-
-      const updates = {
-        id: user.id,
-        full_name: username,
-        email: email,
-        updated_at: new Date(),
-      };
-
-      const { error } = await supabase.from("profiles").upsert(updates);
-      if (error) throw error;
-
-      Alert.alert("Success", "Profile updated successfully!");
-    } catch (error) {
-      if (error instanceof Error) Alert.alert("Error", error.message);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  // 3. Upload Image Logic
   async function uploadImage() {
+    if (!user) return;
     try {
-      setUploading(true);
-
       const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        mediaTypes: ["images"],
         allowsEditing: true,
         aspect: [1, 1],
         quality: 0.5,
         base64: true,
       });
+      if (result.canceled || !result.assets?.length) return;
 
-      if (result.canceled || !result.assets || result.assets.length === 0) {
-        setUploading(false);
-        return;
-      }
-
+      setUploading(true);
       const image = result.assets[0];
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) return;
+      if (!image.base64) throw new Error("Could not read the image.");
 
-      const filePath = `${user.id}/${new Date().getTime()}.png`;
-      const contentType = "image/png";
-
-      if (!image.base64) throw new Error("Could not read image data");
+      const contentType = image.mimeType ?? "image/jpeg";
+      const extension = (contentType.split("/")[1] ?? "jpg").replace("jpeg", "jpg");
+      const filePath = `${user.id}/${Date.now()}.${extension}`;
 
       const { error: uploadError } = await supabase.storage
         .from("avatars")
         .upload(filePath, decode(image.base64), { contentType });
-
       if (uploadError) throw uploadError;
 
-      const { data: urlData } = supabase.storage
-        .from("avatars")
-        .getPublicUrl(filePath);
+      const { data: urlData } = supabase.storage.from("avatars").getPublicUrl(filePath);
 
-      const { error: updateError } = await supabase.from("profiles").upsert({
-        id: user.id,
-        avatar_url: urlData.publicUrl,
-      });
-
+      const { error: updateError } = await supabase
+        .from("profiles")
+        .upsert({ id: user.id, avatar_url: urlData.publicUrl });
       if (updateError) throw updateError;
 
-      setAvatarUrl(urlData.publicUrl);
-      Alert.alert("Success", "Profile photo updated!");
+      updateProfileLocally({ avatar_url: urlData.publicUrl });
     } catch (error) {
-      if (error instanceof Error)
-        Alert.alert("Error uploading image", error.message);
+      const message = error instanceof Error ? error.message : String(error);
+      const offline = /fetch|network/i.test(message);
+      showAlert("Couldn't upload photo", offline ? OFFLINE_MESSAGE : message);
     } finally {
       setUploading(false);
     }
   }
 
-  // 4. Sign Out
   async function handleSignOut() {
-    await supabase.auth.signOut();
-    router.replace("/auth/login");
+    if (pendingCount > 0) {
+      const confirmed = await confirmAsync(
+        "Unsynced changes",
+        `${pendingCount} change${pendingCount === 1 ? " hasn't" : "s haven't"} been uploaded yet ` +
+          "and will be lost if you log out now. Log out anyway?",
+        "Log out",
+        true
+      );
+      if (!confirmed) return;
+    }
+    setSigningOut(true);
+    const error = await signOut();
+    // On success the app switches to the login screen by itself.
+    if (error) {
+      setSigningOut(false);
+      showAlert("Couldn't log out", error);
+    }
   }
 
+  const syncSummary = !reachable
+    ? "Offline — changes are saved on this device"
+    : pendingCount > 0
+      ? `${pendingCount} change${pendingCount === 1 ? "" : "s"} waiting to sync`
+      : "Everything is synced";
+
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
       <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
-        {/* --- Header --- */}
         <View style={styles.headerContainer}>
           <Text style={styles.headerTitle}>Edit Profile</Text>
         </View>
 
-        {/* --- Avatar Section --- */}
+        {/* Avatar */}
         <View style={styles.avatarContainer}>
           <TouchableOpacity onPress={uploadImage} disabled={uploading}>
             <View style={styles.avatarWrapper}>
-              {avatarUrl ? (
-                <Image source={{ uri: avatarUrl }} style={styles.avatar} />
+              {profile?.avatar_url ? (
+                <Image source={{ uri: profile.avatar_url }} style={styles.avatar} />
               ) : (
                 <View style={[styles.avatar, styles.avatarPlaceholder]}>
-                  <Ionicons name="person" size={50} color="#999" />
+                  <Ionicons name="person" size={50} color={COLORS.textFaint} />
                 </View>
               )}
 
@@ -180,15 +176,16 @@ export default function ProfileScreen() {
           <Text style={styles.changePhotoText}>Tap to change photo</Text>
         </View>
 
-        {/* --- Form Section --- */}
+        {/* Form */}
         <View style={styles.form}>
           <Text style={styles.label}>Full Name</Text>
           <TextInput
             style={styles.input}
-            value={username}
-            onChangeText={setUsername}
+            value={name}
+            onChangeText={setEditedName}
             placeholder="Enter your name"
-            placeholderTextColor="#999"
+            placeholderTextColor={COLORS.textFaint}
+            autoComplete="name"
           />
 
           <Text style={styles.label}>Email Address</Text>
@@ -198,31 +195,58 @@ export default function ProfileScreen() {
             editable={false}
           />
 
-          <TouchableOpacity
-            style={styles.saveButton}
-            onPress={updateProfile}
-            disabled={loading}
-          >
-            {loading ? (
+          <TouchableOpacity style={styles.saveButton} onPress={saveProfile} disabled={saving}>
+            {saving ? (
               <ActivityIndicator color="#fff" />
             ) : (
               <Text style={styles.saveButtonText}>Save Changes</Text>
             )}
           </TouchableOpacity>
 
+          {/* Sync status */}
+          <View style={styles.syncCard}>
+            <Ionicons
+              name={!reachable ? "cloud-offline-outline" : pendingCount > 0 ? "sync" : "cloud-done-outline"}
+              size={22}
+              color={!reachable ? COLORS.warning : COLORS.primary}
+            />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.syncTitle}>{syncSummary}</Text>
+              <Text style={styles.syncSubtitle}>Last updated: {formatSyncTime(lastSyncedAt)}</Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => refresh({ force: true })}
+              disabled={syncing}
+              hitSlop={10}
+            >
+              {syncing ? (
+                <ActivityIndicator size="small" color={COLORS.primary} />
+              ) : (
+                <Text style={styles.syncAction}>Sync now</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+
           <View style={styles.divider} />
 
           <TouchableOpacity
             style={styles.signOutButton}
             onPress={handleSignOut}
+            disabled={signingOut}
           >
-            <Ionicons
-              name="log-out-outline"
-              size={20}
-              color="#ff4444"
-              style={{ marginRight: 8 }}
-            />
-            <Text style={styles.signOutText}>Log Out</Text>
+            {signingOut ? (
+              <ActivityIndicator color="#ff4444" />
+            ) : (
+              <>
+                <Ionicons
+                  name="log-out-outline"
+                  size={20}
+                  color="#ff4444"
+                  style={{ marginRight: 8 }}
+                />
+                <Text style={styles.signOutText}>Log Out</Text>
+              </>
+            )}
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -243,7 +267,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 22,
     fontWeight: "bold",
-    color: "#333",
+    color: COLORS.text,
   },
   avatarContainer: {
     alignItems: "center",
@@ -268,7 +292,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     bottom: 5,
     right: 5,
-    backgroundColor: "#088F8F",
+    backgroundColor: COLORS.primary,
     width: 36,
     height: 36,
     borderRadius: 18,
@@ -279,7 +303,7 @@ const styles = StyleSheet.create({
   },
   changePhotoText: {
     marginTop: 10,
-    color: "#666",
+    color: COLORS.textMuted,
     fontSize: 14,
   },
   form: {
@@ -289,30 +313,30 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "600",
     marginBottom: 8,
-    color: "#666",
+    color: COLORS.textMuted,
     marginLeft: 4,
   },
   input: {
     borderWidth: 1,
-    borderColor: "#eee",
+    borderColor: COLORS.border,
     padding: 15,
     borderRadius: 12,
     marginBottom: 20,
     fontSize: 16,
     backgroundColor: "#f8f8f8",
-    color: "#333",
+    color: COLORS.text,
   },
   disabledInput: {
     backgroundColor: "#f0f0f0",
-    color: "#999",
+    color: COLORS.textFaint,
   },
   saveButton: {
-    backgroundColor: "#088F8F",
+    backgroundColor: COLORS.primary,
     padding: 16,
     borderRadius: 12,
     alignItems: "center",
     marginTop: 10,
-    shadowColor: "#088F8F",
+    shadowColor: COLORS.primary,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.2,
     shadowRadius: 8,
@@ -323,9 +347,21 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "bold",
   },
+  syncCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginTop: 24,
+    padding: 15,
+    borderRadius: 12,
+    backgroundColor: COLORS.background,
+  },
+  syncTitle: { fontSize: 14, fontWeight: "600", color: COLORS.text },
+  syncSubtitle: { fontSize: 12, color: COLORS.textFaint, marginTop: 2 },
+  syncAction: { fontSize: 14, fontWeight: "700", color: COLORS.primary },
   divider: {
     height: 1,
-    backgroundColor: "#eee",
+    backgroundColor: COLORS.border,
     marginVertical: 30,
   },
   signOutButton: {

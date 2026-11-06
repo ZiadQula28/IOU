@@ -1,16 +1,17 @@
-import { supabase } from "@/lib/supabase";
-import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { COLORS } from "@/constants/colors";
+import { showAlert } from "@/lib/dialogs";
+import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
 export default function LoginScreen() {
   const [email, setEmail] = useState("");
@@ -20,8 +21,8 @@ export default function LoginScreen() {
 
   const handleLogin = async () => {
     // 1. Basic Validation
-    if (!email || !password) {
-      Alert.alert("Error", "Please fill in all fields");
+    if (!email.trim() || !password) {
+      showAlert("Error", "Please fill in all fields");
       return;
     }
 
@@ -29,27 +30,32 @@ export default function LoginScreen() {
 
     // 2. The Check: Send credentials to Supabase
     const { error } = await supabase.auth.signInWithPassword({
-      email: email,
+      email: email.trim(),
       password: password,
     });
 
     setLoading(false);
 
-    // 3. Handle the Result
+    // 3. Handle the Result. On success there's nothing to do here: the app
+    // notices the new session and opens the Debts screen by itself.
     if (error) {
-      Alert.alert("Error", error.message);
-    } else {
-      console.log("Login successful!");
-      router.replace("/(tabs)");
+      showAlert("Error", error.message);
     }
   };
+
   return (
     <SafeAreaView style={styles.container}>
-      <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-        <Ionicons name="arrow-back" size={24} color="black" />
-      </TouchableOpacity>
+      <Text style={styles.header}>Log in to IOU</Text>
 
-      <Text style={styles.header}>Login screen</Text>
+      {!isSupabaseConfigured && (
+        <View style={styles.configWarning}>
+          <Text style={styles.configWarningText}>
+            This build is missing its Supabase settings (EXPO_PUBLIC_SUPABASE_URL /
+            EXPO_PUBLIC_SUPABASE_ANON_KEY), so logging in won&apos;t work. Add them to
+            the build variables and build again.
+          </Text>
+        </View>
+      )}
 
       <Text style={styles.label}>Email</Text>
       <TextInput
@@ -57,6 +63,12 @@ export default function LoginScreen() {
         value={email}
         onChangeText={setEmail}
         placeholder="Email"
+        placeholderTextColor={COLORS.textFaint}
+        autoCapitalize="none"
+        autoCorrect={false}
+        keyboardType="email-address"
+        autoComplete="email"
+        textContentType="emailAddress"
       />
 
       <Text style={styles.label}>Password</Text>
@@ -66,6 +78,11 @@ export default function LoginScreen() {
         onChangeText={setPassword}
         secureTextEntry
         placeholder="Password"
+        placeholderTextColor={COLORS.textFaint}
+        autoComplete="current-password"
+        textContentType="password"
+        returnKeyType="go"
+        onSubmitEditing={handleLogin}
       />
 
       <TouchableOpacity
@@ -81,9 +98,7 @@ export default function LoginScreen() {
       </TouchableOpacity>
 
       <TouchableOpacity onPress={() => router.push("/auth/sign-up")}>
-        <Text style={{ color: "blue", textAlign: "center", marginTop: 10 }}>
-          Dont have an account? Sign Up!
-        </Text>
+        <Text style={styles.link}>Don&apos;t have an account? Sign Up!</Text>
       </TouchableOpacity>
     </SafeAreaView>
   );
@@ -98,14 +113,24 @@ const styles = StyleSheet.create({
   header: {
     fontSize: 24,
     fontWeight: "bold",
+    marginTop: 40,
     marginBottom: 20,
     textAlign: "center",
+    color: COLORS.text,
   },
+  configWarning: {
+    backgroundColor: COLORS.dangerSoft,
+    padding: 12,
+    borderRadius: 8,
+    marginBottom: 10,
+  },
+  configWarningText: { color: COLORS.danger, fontSize: 13 },
   label: {
     fontSize: 16,
     marginBottom: 5,
     marginTop: 10,
     fontWeight: "600",
+    color: COLORS.text,
   },
   input: {
     height: 50,
@@ -115,10 +140,12 @@ const styles = StyleSheet.create({
     paddingLeft: 10,
     backgroundColor: "#f9f9f9",
     marginBottom: 10,
+    fontSize: 16,
+    color: COLORS.text,
   },
   buttonContainer: {
     borderRadius: 8,
-    backgroundColor: "#088F8F",
+    backgroundColor: COLORS.primary,
     marginTop: 30,
     paddingVertical: 15,
     alignItems: "center",
@@ -128,9 +155,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "bold",
   },
-  backButton: {
-    marginBottom: 20,
-  },
+  link: { color: COLORS.primary, textAlign: "center", marginTop: 16, fontWeight: "600" },
 });
 
 // The useState hook is used to create state variables in functional components. It takes two arguments: the initial value of the state and a function that updates the state when called.

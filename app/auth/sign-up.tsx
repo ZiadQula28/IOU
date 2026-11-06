@@ -3,14 +3,16 @@ import { useRouter } from "expo-router";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { supabase } from "../../lib/supabase";
+import { COLORS } from "@/constants/colors";
+import { showAlert } from "@/lib/dialogs";
+import { supabase } from "@/lib/supabase";
 
 export default function SignUpScreen() {
   const [email, setEmail] = useState("");
@@ -20,14 +22,19 @@ export default function SignUpScreen() {
   const [loading, setLoading] = useState(false);
   const router = useRouter();
 
+  const goToLogin = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace("/auth/login");
+  };
+
   const handleSignUp = async () => {
     // 1. Validation
-    if (password !== confirmPassword) {
-      Alert.alert("Error", "Passwords do not match");
+    if (!email.trim() || !password || !username.trim()) {
+      showAlert("Error", "Please fill in all fields");
       return;
     }
-    if (!email || !password || !username) {
-      Alert.alert("Error", "Please fill in all fields");
+    if (password !== confirmPassword) {
+      showAlert("Error", "Passwords do not match");
       return;
     }
 
@@ -35,102 +42,118 @@ export default function SignUpScreen() {
 
     // 2. Create User
     const { data, error: authError } = await supabase.auth.signUp({
-      email: email,
+      email: email.trim(),
       password: password,
     });
 
     if (authError) {
-      Alert.alert("Error", authError.message);
+      showAlert("Error", authError.message);
+      setLoading(false);
+      return;
+    }
+    if (!data.user) {
       setLoading(false);
       return;
     }
 
     // 3. Create Profile
-    if (data && data.user) {
-      const { error: profileError } = await supabase.from("profiles").insert({
-        id: data.user.id,
-        full_name: username,
-        email: email,
-      });
+    const { error: profileError } = await supabase.from("profiles").insert({
+      id: data.user.id,
+      full_name: username.trim(),
+      email: email.trim(),
+    });
+    setLoading(false);
 
-      setLoading(false);
-
+    if (data.session) {
+      // Logged in straight away — the app opens the Debts screen by itself.
       if (profileError) {
-        Alert.alert(
-          "Error",
-          "Sign up succeeded but profile failed: " + profileError.message
+        showAlert(
+          "Account created",
+          "We couldn't save your name (" + profileError.message + "). You can set it in Profile."
         );
-      } else {
-        Alert.alert("Success", "Account created! Please log in.");
-        // Optional: Navigate to login
-        router.push("/auth/login");
       }
     } else {
-      setLoading(false);
+      // Supabase is set to require email confirmation first.
+      showAlert("Account created", "Check your email to confirm your account, then log in.");
+      goToLogin();
     }
   };
 
   return (
     <SafeAreaView style={styles.container}>
-      <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-        <Ionicons name="arrow-back" size={24} color="black" />
-      </TouchableOpacity>
+      <ScrollView keyboardShouldPersistTaps="handled">
+        <TouchableOpacity onPress={goToLogin} style={styles.backButton}>
+          <Ionicons name="arrow-back" size={24} color="black" />
+        </TouchableOpacity>
 
-      <Text style={styles.header}>Sign Up</Text>
+        <Text style={styles.header}>Sign Up</Text>
 
-      <Text style={styles.label}>Username</Text>
-      <TextInput
-        style={styles.input}
-        onChangeText={setUsername}
-        placeholder="Choose a username"
-        value={username}
-      />
+        <Text style={styles.label}>Username</Text>
+        <TextInput
+          style={styles.input}
+          onChangeText={setUsername}
+          placeholder="Choose a username"
+          placeholderTextColor={COLORS.textFaint}
+          value={username}
+          autoComplete="name"
+        />
 
-      <Text style={styles.label}>Email</Text>
-      <TextInput
-        style={styles.input}
-        onChangeText={setEmail}
-        placeholder="Enter email"
-        value={email}
-        autoCapitalize="none"
-        keyboardType="email-address"
-      />
+        <Text style={styles.label}>Email</Text>
+        <TextInput
+          style={styles.input}
+          onChangeText={setEmail}
+          placeholder="Enter email"
+          placeholderTextColor={COLORS.textFaint}
+          value={email}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="email-address"
+          autoComplete="email"
+          textContentType="emailAddress"
+        />
 
-      <Text style={styles.label}>Password</Text>
-      <TextInput
-        style={styles.input}
-        onChangeText={setPassword}
-        placeholder="Enter password"
-        value={password}
-        secureTextEntry={true}
-      />
+        <Text style={styles.label}>Password</Text>
+        <TextInput
+          style={styles.input}
+          onChangeText={setPassword}
+          placeholder="Enter password"
+          placeholderTextColor={COLORS.textFaint}
+          value={password}
+          secureTextEntry={true}
+          autoComplete="new-password"
+          textContentType="newPassword"
+        />
 
-      <Text style={styles.label}>Confirm Password</Text>
-      <TextInput
-        style={styles.input}
-        onChangeText={setConfirmPassword}
-        placeholder="Re-enter password"
-        value={confirmPassword}
-        secureTextEntry={true}
-      />
+        <Text style={styles.label}>Confirm Password</Text>
+        <TextInput
+          style={styles.input}
+          onChangeText={setConfirmPassword}
+          placeholder="Re-enter password"
+          placeholderTextColor={COLORS.textFaint}
+          value={confirmPassword}
+          secureTextEntry={true}
+          autoComplete="new-password"
+          textContentType="newPassword"
+          returnKeyType="go"
+          onSubmitEditing={handleSignUp}
+        />
 
-      <TouchableOpacity
-        style={styles.buttonContainer}
-        onPress={handleSignUp}
-        disabled={loading} // Prevent double clicking
-      >
-        {loading ? (
-          <ActivityIndicator color="#fff" />
-        ) : (
-          <Text style={styles.buttonText}>Sign Up</Text>
-        )}
-      </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.buttonContainer}
+          onPress={handleSignUp}
+          disabled={loading} // Prevent double clicking
+        >
+          {loading ? (
+            <ActivityIndicator color="#fff" />
+          ) : (
+            <Text style={styles.buttonText}>Sign Up</Text>
+          )}
+        </TouchableOpacity>
 
-      <TouchableOpacity onPress={() => router.push("/auth/login")}>
-        <Text style={{ color: "blue", textAlign: "center", marginTop: 10 }}>
-          Already have an account? Log in
-        </Text>
-      </TouchableOpacity>
+        <TouchableOpacity onPress={goToLogin}>
+          <Text style={styles.link}>Already have an account? Log in</Text>
+        </TouchableOpacity>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -146,12 +169,14 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
     marginBottom: 20,
     textAlign: "center",
+    color: COLORS.text,
   },
   label: {
     fontSize: 16,
     marginBottom: 5,
     marginTop: 10,
     fontWeight: "600",
+    color: COLORS.text,
   },
   input: {
     height: 50,
@@ -161,10 +186,12 @@ const styles = StyleSheet.create({
     paddingLeft: 10,
     backgroundColor: "#f9f9f9",
     marginBottom: 10,
+    fontSize: 16,
+    color: COLORS.text,
   },
   buttonContainer: {
     borderRadius: 8,
-    backgroundColor: "#088F8F",
+    backgroundColor: COLORS.primary,
     marginTop: 30,
     paddingVertical: 15,
     alignItems: "center",
@@ -174,6 +201,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "bold",
   },
+  link: { color: COLORS.primary, textAlign: "center", marginTop: 16, fontWeight: "600" },
   backButton: {
     marginBottom: 20,
   },
