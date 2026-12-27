@@ -10,6 +10,9 @@ iOS, Android and the web — where it installs as an offline-capable app (PWA).
 - Debts grouped by person, with a running total ("TOTAL OWED").
 - Tap a person to add another loan for them; tap their total to see each loan.
 - **PAY PART** records a partial payment; the empty circle clears a loan.
+- **Receive payment** takes one lump sum and spreads it over a person's loans:
+  a loan of exactly that amount if there is one, otherwise oldest first. Tap
+  loans to choose which are paid first. You see the split before confirming.
 - **Send reminder** opens the share sheet with a ready-made message.
 - History of payments and cleared loans, with how much each person paid back.
 - Amounts in JOD with up to 3 decimals (fils); Arabic digits (٥٠) are accepted.
@@ -26,6 +29,7 @@ iOS, Android and the web — where it installs as an offline-capable app (PWA).
 | `lib/auth.tsx` | Who is logged in; keeps you logged in while offline |
 | `lib/data.tsx` | All app data: saved on the device, synced with Supabase |
 | `lib/pending-changes.ts` | The offline queue of changes waiting to upload |
+| `lib/payments.ts` | Decides how a lump-sum payment is split over loans |
 | `lib/money.ts`, `lib/dates.ts`, `lib/names.ts` | Formatting / parsing helpers |
 | `lib/dialogs.ts` | Alerts & confirmations that also work in a browser |
 | `public/` | Web-only files: page template, app manifest, icons, Cloudflare headers |

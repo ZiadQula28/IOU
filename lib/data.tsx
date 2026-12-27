@@ -11,6 +11,7 @@ import {
 } from "react";
 import { AppState, Platform } from "react-native";
 import { roundMoney } from "./money";
+import type { PaymentSplit } from "./payments";
 import {
   PAYMENT_DESCRIPTION,
   applyChanges,
@@ -67,6 +68,8 @@ type DataContextValue = {
   addDebt: (debt: NewDebt) => void;
   clearDebt: (debtId: string) => void;
   recordPayment: (debtId: string, payment: number) => void;
+  /** One payment spread over several of a person's loans. */
+  recordLumpPayment: (splits: PaymentSplit[]) => void;
   updateProfileLocally: (changes: Partial<Profile>) => void;
 };
 
@@ -170,6 +173,32 @@ async function uploadChange(change: PendingChange, userId: string): Promise<Uplo
         if (update.error) return classify(update.error, update.status);
 
         // A negative "receipt" row so the payment shows up in History.
+        const receipt = await supabase.from("debts").insert({
+          user_id: userId,
+          borrower_name: change.borrowerName,
+          amount: -change.payment,
+          description: PAYMENT_DESCRIPTION,
+          is_paid: true,
+          due_date: change.createdAt,
+        });
+        if (receipt.error) return classify(receipt.error, receipt.status);
+        return { outcome: "saved" };
+      }
+
+      case "pay-many": {
+        // Same idea as "pay": every step sets a final value, so if the
+        // connection drops halfway the whole thing can safely run again.
+        for (const loan of change.loans) {
+          const update = await supabase
+            .from("debts")
+            .update({ amount: loan.remaining, is_paid: loan.remaining <= 0 })
+            .eq("id", loan.debtId)
+            .eq("user_id", userId);
+          if (update.error) return classify(update.error, update.status);
+        }
+
+        // One receipt for the whole amount, so History shows what you were
+        // actually handed instead of many small pieces.
         const receipt = await supabase.from("debts").insert({
           user_id: userId,
           borrower_name: change.borrowerName,
@@ -487,6 +516,32 @@ export function DataProvider({
     [queueChange]
   );
 
+  const recordLumpPayment = useCallback(
+    (splits: PaymentSplit[]) => {
+      const current = applyChanges(dataRef.current.rows, dataRef.current.changes);
+      let borrowerName = "";
+      const loans = splits.map(({ debtId, paid }) => {
+        const debt = current.find((d) => d.id === debtId);
+        if (!debt || debt.is_paid || paid > debt.amount) {
+          throw new Error("These loans just changed. Check the amounts and try again.");
+        }
+        borrowerName = debt.borrower_name;
+        return { debtId, paid, remaining: roundMoney(debt.amount - paid) };
+      });
+
+      queueChange({
+        kind: "pay-many",
+        changeId: makeLocalId(),
+        createdAt: new Date().toISOString(),
+        borrowerName,
+        payment: roundMoney(loans.reduce((sum, loan) => sum + loan.paid, 0)),
+        loans,
+        receiptTempId: makeLocalId(),
+      });
+    },
+    [queueChange]
+  );
+
   const updateProfileLocally = useCallback(
     (changes: Partial<Profile>) => {
       commit((prev) => ({
@@ -521,6 +576,7 @@ export function DataProvider({
       addDebt,
       clearDebt,
       recordPayment,
+      recordLumpPayment,
       updateProfileLocally,
     };
   }, [
@@ -534,6 +590,7 @@ export function DataProvider({
     addDebt,
     clearDebt,
     recordPayment,
+    recordLumpPayment,
     updateProfileLocally,
   ]);
 

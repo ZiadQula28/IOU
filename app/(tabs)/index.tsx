@@ -211,13 +211,29 @@ export default function HomeScreen() {
               </View>
             ))}
 
-            <TouchableOpacity
-              style={styles.remindButton}
-              onPress={() => shareText(reminderMessage(item))}
-            >
-              <Ionicons name="paper-plane-outline" size={16} color={COLORS.primary} />
-              <Text style={styles.remindText}>Send reminder</Text>
-            </TouchableOpacity>
+            <View style={styles.cardActions}>
+              <TouchableOpacity
+                style={styles.cardAction}
+                onPress={() =>
+                  router.push({
+                    pathname: "/receive-payment",
+                    params: { person: item.key },
+                  })
+                }
+              >
+                <Ionicons name="cash-outline" size={16} color={COLORS.success} />
+                <Text style={[styles.cardActionText, { color: COLORS.success }]}>
+                  Receive payment
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.cardAction}
+                onPress={() => shareText(reminderMessage(item))}
+              >
+                <Ionicons name="paper-plane-outline" size={16} color={COLORS.primary} />
+                <Text style={styles.cardActionText}>Send reminder</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         )}
       </View>
@@ -383,14 +399,16 @@ const styles = StyleSheet.create({
   pendingTag: { flexDirection: "row", alignItems: "center", gap: 3 },
   pendingText: { fontSize: 11, color: COLORS.warning, fontWeight: "600" },
   debtAmount: { fontSize: 14, fontWeight: "bold", color: COLORS.text },
-  remindButton: {
+  cardActions: { flexDirection: "row" },
+  cardAction: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
     paddingVertical: 12,
   },
-  remindText: { color: COLORS.primary, fontWeight: "600", fontSize: 14 },
+  cardActionText: { color: COLORS.primary, fontWeight: "600", fontSize: 14 },
   emptyContainer: {
     flex: 1,
     justifyContent: "center",

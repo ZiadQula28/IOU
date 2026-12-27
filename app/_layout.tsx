@@ -53,6 +53,7 @@ function RootNavigator() {
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="add-debt" options={{ presentation: "modal" }} />
             <Stack.Screen name="pay-debt" options={{ presentation: "modal" }} />
+            <Stack.Screen name="receive-payment" options={{ presentation: "modal" }} />
           </Stack.Protected>
 
           {/* …and the login/sign-up screens only when logged out. */}

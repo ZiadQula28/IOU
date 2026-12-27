@@ -13,6 +13,8 @@
  * test on its own.
  */
 
+import { roundMoney } from "./money";
+
 export type Debt = {
   id: string;
   borrower_name: string;
@@ -67,7 +69,26 @@ export type PaymentChange = ChangeBase & {
   receiptTempId: string;
 };
 
-export type PendingChange = AddChange | ClearChange | PaymentChange;
+/** One payment spread over several loans (see lib/payments.ts). */
+export type LumpPaymentChange = ChangeBase & {
+  kind: "pay-many";
+  borrowerName: string;
+  /** The whole amount received; always the sum of `paid` below. */
+  payment: number;
+  loans: {
+    debtId: string;
+    paid: number;
+    /** What is left on this loan after the payment (0 = fully paid). */
+    remaining: number;
+  }[];
+  receiptTempId: string;
+};
+
+export type PendingChange =
+  | AddChange
+  | ClearChange
+  | PaymentChange
+  | LumpPaymentChange;
 
 export const PAYMENT_DESCRIPTION = "Partial Payment";
 
@@ -132,6 +153,30 @@ function applyChange(rows: Debt[], change: PendingChange): Debt[] {
       };
       return [receipt, ...updated];
     }
+
+    case "pay-many": {
+      const updated = rows.map((row) => {
+        const loan = change.loans.find((l) => l.debtId === row.id);
+        if (!loan) return row;
+        return {
+          ...row,
+          amount: loan.remaining,
+          is_paid: loan.remaining <= 0,
+          pending: pending || row.pending,
+        };
+      });
+      const receipt: Debt = {
+        id: change.receiptTempId,
+        borrower_name: change.borrowerName,
+        amount: -change.payment,
+        description: PAYMENT_DESCRIPTION,
+        due_date: change.createdAt,
+        is_paid: true,
+        created_at: change.createdAt,
+        pending,
+      };
+      return [receipt, ...updated];
+    }
   }
 }
 
@@ -154,12 +199,16 @@ export function markSent(
         ? { ...change, sent: true, savedId }
         : { ...change, sent: true };
     }
-    if (
-      tempId &&
-      savedId &&
-      change.kind !== "add" &&
-      change.debtId === tempId
-    ) {
+    if (!tempId || !savedId) return change;
+    if (change.kind === "pay-many") {
+      return {
+        ...change,
+        loans: change.loans.map((loan) =>
+          loan.debtId === tempId ? { ...loan, debtId: savedId } : loan
+        ),
+      };
+    }
+    if (change.kind !== "add" && change.debtId === tempId) {
       return { ...change, debtId: savedId };
     }
     return change;
@@ -168,7 +217,8 @@ export function markSent(
 
 /**
  * Removes a change Supabase refused. If it was a new debt, changes made to
- * that debt afterwards are removed too, since the debt will never exist.
+ * that debt afterwards are removed too, since the debt will never exist. (A
+ * payment over several loans only loses the part that went to that debt.)
  */
 export function dropChange(
   changes: PendingChange[],
@@ -176,11 +226,18 @@ export function dropChange(
 ): PendingChange[] {
   const target = changes.find((c) => c.changeId === changeId);
   const tempId = target?.kind === "add" ? target.tempId : undefined;
-  return changes.filter(
-    (change) =>
-      change.changeId !== changeId &&
-      !(tempId && change.kind !== "add" && change.debtId === tempId)
-  );
+  return changes.flatMap((change): PendingChange[] => {
+    if (change.changeId === changeId) return [];
+    if (!tempId || change.kind === "add") return [change];
+    if (change.kind === "pay-many") {
+      const loans = change.loans.filter((loan) => loan.debtId !== tempId);
+      if (loans.length === change.loans.length) return [change];
+      if (loans.length === 0) return [];
+      const payment = roundMoney(loans.reduce((sum, loan) => sum + loan.paid, 0));
+      return [{ ...change, loans, payment }];
+    }
+    return change.debtId === tempId ? [] : [change];
+  });
 }
 
 /** Short human description, used when a change couldn't be saved. */
@@ -191,6 +248,7 @@ export function describeChange(change: PendingChange): string {
     case "clear":
       return "clearing a loan";
     case "pay":
+    case "pay-many":
       return `payment from ${change.borrowerName}`;
   }
 }
